@@ -11,6 +11,7 @@ from app.models.entities import (
     Risk,
     SecurityAssessment,
     User,
+    UserSession,
 )
 
 __all__ = [
@@ -26,5 +27,5 @@ __all__ = [
     "Risk",
     "SecurityAssessment",
     "User",
+    "UserSession",
 ]
-

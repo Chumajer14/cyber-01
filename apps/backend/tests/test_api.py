@@ -1,7 +1,16 @@
+from fastapi.testclient import TestClient
+
+from app.db.session import SessionLocal
+from app.main import app
+from app.models import Organization, User
+from app.security.passwords import hash_password
 from app.services.assessment_service import validate_target
 from app.services.report_service import safe_csv_value
 from app.services.risk_service import calculate_risk
+from app.services.session_service import create_session
 from app.models import Asset
+
+REFRESH_COOKIE = "sentinelpyme_refresh"
 
 
 def test_login_and_dashboard(client, admin_headers):
@@ -51,3 +60,61 @@ def test_ssrf_blocks_loopback_asset():
     else:
         raise AssertionError("loopback target was not blocked")
 
+
+def test_refresh_token_is_rotated_and_replay_revokes_family(client):
+    login = client.post(
+        "/api/v1/auth/login",
+        json={"email": "admin@sentinelpyme.local", "password": "DemoSentinel2026!"},
+    )
+    original = login.cookies.get(REFRESH_COOKIE)
+    assert original
+
+    refreshed = client.post("/api/v1/auth/refresh")
+    assert refreshed.status_code == 200
+    replacement = refreshed.cookies.get(REFRESH_COOKIE)
+    assert replacement and replacement != original
+
+    replay_client = TestClient(app)
+    replay_client.cookies.set(REFRESH_COOKIE, original, path="/api/v1/auth")
+    assert replay_client.post("/api/v1/auth/refresh").status_code == 401
+    assert client.post("/api/v1/auth/refresh").status_code == 401
+
+
+def test_revoking_current_session_invalidates_access_token(client):
+    login = client.post(
+        "/api/v1/auth/login",
+        json={"email": "admin@sentinelpyme.local", "password": "DemoSentinel2026!"},
+    )
+    headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
+    sessions = client.get("/api/v1/auth/sessions", headers=headers)
+    assert sessions.status_code == 200
+    current = next(item for item in sessions.json() if item["current"])
+
+    assert (
+        client.delete(f"/api/v1/auth/sessions/{current['id']}", headers=headers).status_code == 204
+    )
+    assert client.get("/api/v1/auth/me", headers=headers).status_code == 401
+
+
+def test_user_cannot_revoke_session_from_another_organization(client, admin_headers):
+    with SessionLocal() as db:
+        organization = Organization(name="Otra Organizacion Demo")
+        db.add(organization)
+        db.flush()
+        outsider = User(
+            organization_id=organization.id,
+            email="admin@otra-organizacion.local",
+            full_name="Administrador Externo",
+            role="admin",
+            password_hash=hash_password("ExternalDemo2026!"),
+        )
+        db.add(outsider)
+        db.flush()
+        external_session, _ = create_session(
+            db, outsider, user_agent="pytest", ip_address="192.0.2.10"
+        )
+        external_session_id = external_session.id
+        db.commit()
+
+    response = client.delete(f"/api/v1/auth/sessions/{external_session_id}", headers=admin_headers)
+    assert response.status_code == 404

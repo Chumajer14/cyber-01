@@ -6,7 +6,7 @@ from fastapi.security import OAuth2PasswordBearer
 from sqlalchemy.orm import Session
 
 from app.db.session import get_db
-from app.models import User
+from app.models import User, UserSession
 from app.security.permissions import has_permission
 from app.security.tokens import decode_access_token
 
@@ -18,16 +18,45 @@ def request_id(request: Request, x_request_id: Annotated[str | None, Header()] =
     return x_request_id or cast(str, getattr(request.state, "request_id", "unknown"))
 
 
-def get_current_user(token: Annotated[str, Depends(oauth2_scheme)], db: Session = Depends(get_db)) -> User:
+def get_current_user(
+    token: Annotated[str, Depends(oauth2_scheme)], db: Session = Depends(get_db)
+) -> User:
     """Load the authenticated user from a bearer token."""
     try:
         payload = decode_access_token(token)
     except ValueError as exc:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Token invalido") from exc
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED, detail="Token invalido"
+        ) from exc
     user = db.get(User, payload["sub"])
-    if not user or not user.is_active or user.organization_id != payload["org"]:
+    session = db.get(UserSession, payload["sid"])
+    if (
+        not user
+        or not user.is_active
+        or user.organization_id != payload["org"]
+        or session is None
+        or session.user_id != user.id
+        or session.organization_id != user.organization_id
+        or session.revoked_at is not None
+    ):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Usuario invalido")
     return user
+
+
+def get_current_session(
+    token: Annotated[str, Depends(oauth2_scheme)], db: Session = Depends(get_db)
+) -> UserSession:
+    """Return the active session referenced by the access token."""
+    try:
+        payload = decode_access_token(token)
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED, detail="Token invalido"
+        ) from exc
+    session = db.get(UserSession, payload["sid"])
+    if session is None or session.user_id != payload["sub"] or session.revoked_at is not None:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Sesion invalida")
+    return session
 
 
 def require_permission(permission: str) -> Callable[[User], User]:
@@ -35,7 +64,9 @@ def require_permission(permission: str) -> Callable[[User], User]:
 
     def dependency(user: User = Depends(get_current_user)) -> User:
         if not has_permission(user.role, permission):
-            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Permiso insuficiente")
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN, detail="Permiso insuficiente"
+            )
         return user
 
     return dependency

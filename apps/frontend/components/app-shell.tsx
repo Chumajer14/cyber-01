@@ -12,7 +12,7 @@ import {
   Siren,
   Users
 } from "lucide-react";
-import { clearToken } from "@/lib/api";
+import { logout } from "@/lib/api";
 
 const navigation = [
   { id: "dashboard", label: "Dashboard", icon: BarChart3 },
@@ -68,8 +68,8 @@ export function AppShell({ active, onNavigate, children }: Props) {
           <button
             type="button"
             className="focus-ring inline-flex items-center gap-2 rounded-md border border-line px-3 py-2 text-sm"
-            onClick={() => {
-              clearToken();
+            onClick={async () => {
+              await logout();
               window.location.reload();
             }}
           >
@@ -82,4 +82,3 @@ export function AppShell({ active, onNavigate, children }: Props) {
     </div>
   );
 }
-
