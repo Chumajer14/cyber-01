@@ -2,7 +2,13 @@
 
 ## Inicio de sesion
 
-Ingrese con una cuenta demo. El sistema valida credenciales y aplica bloqueo temporal ante intentos fallidos repetidos.
+Ingrese con una cuenta demo. El sistema valida credenciales y aplica bloqueo temporal ante intentos
+fallidos repetidos. La sesion se renueva mediante una cookie HttpOnly rotativa; al cerrar sesion, el
+backend revoca la sesion antes de eliminar el estado local.
+
+Las sesiones activas pueden consultarse en `GET /api/v1/auth/sessions` y revocarse individualmente
+mediante `DELETE /api/v1/auth/sessions/{session_id}`. Una sesion revocada invalida inmediatamente los
+access tokens vinculados a ella.
 
 ## Dashboard
 
@@ -39,4 +45,3 @@ Los modulos educativos demo cubren phishing, contrasenas, proteccion de datos y 
 ## Administracion
 
 Administradores consultan usuarios, auditoria y gestionan la configuracion base del sistema.
-

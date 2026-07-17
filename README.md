@@ -42,7 +42,8 @@ Estas credenciales son ficticias y solo deben usarse en desarrollo.
 
 ## Funcionalidades implementadas
 
-- Inicio de sesion con Argon2 y JWT.
+- Inicio de sesion con Argon2, access JWT de corta duracion y refresh token rotativo.
+- Cookie refresh HttpOnly/SameSite, deteccion de reutilizacion y revocacion de sesiones.
 - Bloqueo temporal por intentos fallidos.
 - Roles y permisos en backend.
 - Inventario de activos con datos demo.
@@ -93,6 +94,10 @@ npm run build
 ## Endpoints principales
 
 - `POST /api/v1/auth/login`
+- `POST /api/v1/auth/refresh`
+- `POST /api/v1/auth/logout`
+- `GET /api/v1/auth/sessions`
+- `DELETE /api/v1/auth/sessions/{session_id}`
 - `GET /api/v1/auth/me`
 - `GET|POST /api/v1/assets`
 - `GET|POST /api/v1/risks`
@@ -109,7 +114,8 @@ npm run build
 ## Limitaciones del MVP
 
 - Alembic esta documentado como trabajo futuro; el MVP crea el esquema al iniciar.
-- El refresh token rotativo y cookies HttpOnly quedan preparados como mejora de seguridad.
+- El access token se conserva en el almacenamiento local del navegador; una fase futura puede
+  migrarlo a memoria para reducir aun mas la exposicion ante XSS.
 - El frontend incluye vistas operativas principales y placeholders para ampliar detalle de cada modulo.
 - El worker es un entrypoint preparado para recordatorios y tareas programadas.
 - PDF y adjuntos quedan especificados en seguridad y documentacion para una fase posterior.
@@ -117,4 +123,3 @@ npm run build
 ## Trabajo futuro
 
 Integracion SIEM/EDR, SSO, MFA real, webhooks, tickets, reportes PDF firmados, agentes de inventario, importacion desde gestores de vulnerabilidades, cifrado administrado de evidencias y despliegue Kubernetes.
-
